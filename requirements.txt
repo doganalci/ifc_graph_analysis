@@ -15,6 +15,12 @@ networkx>=3.0
 torch>=2.1
 torch_geometric>=2.4
 
-# Optional — only needed if you want to re-derive features from raw IFC.
-# Graph + labels JSON cover most use cases.
-# ifcopenshell>=0.7
+# Streamlit app (model viewer, path analysis, GAT inference)
+streamlit>=1.32
+plotly>=5.18
+streamlit-agraph>=0.0.45     # interactive draggable graph (vis-network)
+
+# IFC 3D rendering — needs the OpenCascade build of ifcopenshell.
+# On conda this is `conda install -c conda-forge ifcopenshell`. The pip
+# wheel is `ifcopenshell` and ships geometry on most platforms.
+ifcopenshell>=0.7

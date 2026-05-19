@@ -28,6 +28,19 @@ positive) as a first-class metric alongside precision/recall/F1.
 ## Layout
 
 ```
+app.py                 Streamlit entry — `streamlit run app.py`
+app/state.py           sidebar + cached dataset accessors shared by pages
+pages/
+  01_Model_Görüntüleyici.py   IFC 3D + draggable graph, click-to-cross-highlight
+  02_Statik_Analiz.py         shortest / widest / accessible room→room paths
+  03_GAT_Tespiti.py           run a trained checkpoint, inspect predictions
+
+viz/
+  ifc3d.py             plotly Mesh3d builder with per-GUID overlays
+  graph_view.py        streamlit-agraph (interactive) + plotly (static) renderers
+analysis/
+  pathfind.py          room-adjacency nav graph + 3 path variants + exit query
+
 data/
   sqlite_reader.py     read-only access to codex1's violation_pool.sqlite
   graph_loader.py      graph.json + labels.json → (networkx, y, decoy_set)
@@ -45,9 +58,6 @@ scripts/
   train.py             python -m scripts.train --dataset-root ../codex1
   evaluate.py
   export_predictions.py  emit viewer-compatible JSON
-notebooks/
-  01_explore.ipynb     dataset stats
-  02_baseline.ipynb    first GAT run
 ```
 
 ## Quick start
@@ -56,12 +66,31 @@ notebooks/
 # 1. Get a CUDA- or CPU-matched torch first.
 pip install torch --index-url https://download.pytorch.org/whl/cpu
 
-# 2. Then everything else.
+# 2. Then everything else (Streamlit app + IFC viewer + PyG).
 pip install -r requirements.txt
 
-# 3. Point at a codex1 checkout that has violation_pool.sqlite + ifc_models/.
+# 3a. Train a model.
 python -m scripts.train --dataset-root ~/Desktop/codex1 --epochs 50
+
+# 3b. Launch the analysis app (model viewer + path analysis + GAT inference).
+IFC_DATASET_ROOT=~/Desktop/codex1 streamlit run app.py
 ```
+
+## The app
+
+`streamlit run app.py` opens a multipage UI:
+
+* **🧱 Model Görüntüleyici** — seçili IFC modelini 3D ve interaktif graph olarak
+  yan yana gösterir. Graph'ta bir node'a tıklarsan IFC'de aynı eleman
+  parlar; düğümleri sürükleyerek graph'ı yeniden düzenleyebilirsin.
+* **🧭 Statik Analiz** — iki oda seç, üç farklı strateji ile yol bul:
+  en kısa (hop sayısı), en geniş (max-of-min kapı genişliği), en
+  erişilebilir (dar kapıları ağır cezalandırılmış maliyet). Üç yol da
+  hem graph hem IFC üzerinde farklı renklerle çizilir. Ayrıca bir
+  odadan en yakın **dış çıkışa** giden yolu da hesaplar.
+* **🤖 GAT Tespiti** — eğitilmiş bir checkpoint seç (`runs/<id>/best.pt`),
+  modelin işaretlediği ihlal node'larını gerçek etiketlerle yan yana
+  gör (TP / FP / FN / decoy-aldanma dökümlü).
 
 ## Data assumptions
 
@@ -84,6 +113,8 @@ generation (including decoy injection).
 
 ## Status
 
-MVP scaffold. Currently exercises the data path end-to-end and trains a
-homogeneous-graph GAT with edge-type as an integer feature. The
-`HeteroGAT` variant is wired up but not yet tuned.
+MVP scaffold + analysis app. Data path is end-to-end, the homogeneous
+GAT trains with edge-type as an integer feature, and the Streamlit
+multipage app supports inspecting models, computing accessible routes
+between rooms, and reviewing GAT predictions on both the graph and the
+IFC geometry.
