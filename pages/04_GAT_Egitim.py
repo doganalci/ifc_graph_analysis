@@ -69,7 +69,7 @@ if not pools:
     st.warning("Bu dataset'te kaydedilmiş ihlal havuzu (pool_run) yok.")
     st.stop()
 
-pool_df = pd.DataFrame(pools)[["id", "name", "method", "llm_model", "n_violated", "created_at"]]
+pool_df = pd.DataFrame(pools)[["id", "name", "n_violated", "method", "llm_model", "created_at"]]
 pool_df = pool_df.rename(columns={"id": "pool_id", "n_violated": "#IFC"})
 
 cols = st.columns([3, 2])
@@ -88,22 +88,37 @@ with cols[1]:
         st.stop()
 
 # Collect violated IFC entries belonging to chosen pools.
-violated_entries = [
-    e for e in list_entries(root, kind="violated")
-    if e.get("graph_ok")
-]
-# Inject pool_run_id via DB lookup.
-_rd = reader_for(root)
-pool_by_ifc: dict[str, str | None] = {
-    m.id: m.pool_run_id for m in _rd.list_violated()
-}
-for e in violated_entries:
-    e["pool_run_id"] = pool_by_ifc.get(e["id"])
-violated_entries = [e for e in violated_entries
-                    if e.get("pool_run_id") in chosen_pools]
+all_violated = list_entries(root, kind="violated")
+in_pool = [e for e in all_violated if e.get("pool_run_id") in chosen_pools]
+with_graph = [e for e in in_pool if e.get("graph_ok")]
+violated_entries = with_graph
+
+diag = st.columns(3)
+diag[0].metric("Toplam violated", len(all_violated))
+diag[1].metric("Seçili pool'da", len(in_pool))
+diag[2].metric("Graph'lı (eğitilebilir)", len(violated_entries))
 
 if not violated_entries:
-    st.warning("Filtreyle eşleşen violated IFC yok.")
+    # Help the user figure out *why* the filter is empty.
+    if not all_violated:
+        st.error(
+            "Bu dataset'te hiç violated IFC yok. codex1'in pipeline'ında "
+            "**'Pool'dan violated üret'** adımını çalıştırman gerek."
+        )
+    elif not in_pool:
+        st.error(
+            "Seçili pool(lara) bağlı violated IFC yok. Üstteki tabloda "
+            "`#IFC` sütunundaki sayılara bak; >0 olan bir pool seç."
+        )
+    else:
+        # In-pool var ama hiçbirinin graph'ı yok.
+        without_graph = [e for e in in_pool if not e.get("graph_ok")]
+        st.error(
+            f"Seçili pool'da {len(in_pool)} violated IFC var ama hiçbirinin "
+            f"`graph.json` dosyası yok. codex1'de IFC üretildikten sonra "
+            f"graph generation adımının çalıştığından emin ol. "
+            f"İlk birkaç eksik: {[e['id'][:8] for e in without_graph[:3]]}"
+        )
     st.stop()
 
 include_baselines = st.checkbox(
