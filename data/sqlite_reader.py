@@ -107,6 +107,27 @@ class DatasetReader:
         ).fetchall()
         return [dict(r) for r in rows]
 
+    def list_pool_runs(self) -> list[dict]:
+        """All violation pool runs (one row per LLM-generated label set).
+
+        We attach the count of violated IFCs that reference each run so
+        the UI can show '12 IFC' next to the pool name.
+        """
+        rows = self._conn.execute(
+            "SELECT id, name, method, status, llm_model, created_at "
+            "FROM runs WHERE status='saved' ORDER BY created_at DESC"
+        ).fetchall()
+        out: list[dict] = []
+        for r in rows:
+            n = self._conn.execute(
+                "SELECT COUNT(*) FROM ifc_models WHERE pool_run_id=?",
+                (r["id"],),
+            ).fetchone()[0]
+            d = dict(r)
+            d["n_violated"] = int(n)
+            out.append(d)
+        return out
+
     def baseline_to_violated(self) -> dict[str, list[str]]:
         """Map baseline_id -> [violated_id, ...]. Useful for splits."""
         out: dict[str, list[str]] = {}

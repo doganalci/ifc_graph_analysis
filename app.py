@@ -34,9 +34,11 @@ yukarıdaki sayfalardan birini aç:
 
 | Sayfa | İçerik |
 |---|---|
-| **🧱 Model Görüntüleyici** | Seçili IFC modelini 3D + interaktif graph olarak yan yana göster. Graph'ta bir node'a tıkla → IFC'de aynı eleman vurgulanır. Düğümler sürüklenebilir. |
+| **🧱 Model Görüntüleyici** | IFC 3D + interaktif graph yan yana; violated seçince baseline da otomatik açılıp 4-panel karşılaştırma olur. Her panel için **⛶ Büyüt** tik kutusu. |
 | **🧭 Statik Analiz** | İki oda seç, aralarındaki **en kısa**, **en geniş** ve **en erişilebilir** yolları bul. Üç yol hem graph hem IFC üzerinde farklı renklerle çizilir. |
-| **🤖 GAT Tespiti** | Eğitilmiş Graph Attention Network checkpoint'ini yükle ve modelin ihlal olarak işaretlediği elemanları (ve decoy'lara aldanma oranını) göster. |
+| **🤖 GAT Tespiti** | Tek bir IFC üzerinde eğitilmiş modelin tahminlerini görsel olarak incele (TP/FP/FN/decoy aldanma). |
+| **🏋️ GAT Eğitim** | Hiperparam formu + dataset/pool filtresi + train/val/test slider'ları + canlı progress ile **tek tıkla eğitim**. |
+| **🧪 GAT Test** | Eğitilmiş bir run'ı seçtiğin split (train/val/test/manuel) üzerinde toplu test et — aggregate metrikler + her IFC için ayrı satır. |
     """
 )
 
