@@ -134,3 +134,67 @@ class IFCViolationDataset(InMemoryDataset):
     @property
     def num_edge_types(self) -> int:
         return len(EDGE_TYPES)
+
+
+# ---------------------------------------------------------------------------
+# Cache-bypass builder.
+#
+# The UI sends per-pool / per-IFC filters that change every session, so
+# caching to disk per filter combo would waste space and confuse users
+# who watch dataset sizes change. This builder loads everything into a
+# plain list of Data objects, no on-disk cache. It also has a more
+# permissive filter than the upstream `IFCViolationDataset` (accepts
+# status='partial', skips violated without labels with a clear log).
+
+def build_data_list(
+    dataset_root: str | Path,
+    *,
+    ifc_ids: list[str] | set[str] | None = None,
+    include_baselines: bool = False,
+    on_skip: "Callable[[str, str], None] | None" = None,
+) -> list[Data]:
+    """Return PyG `Data` objects for the requested IFC ids.
+
+    Args:
+        dataset_root: codex1 root directory.
+        ifc_ids: if given, restrict to these ids. None = take all.
+        include_baselines: also include baseline IFCs as all-negative
+            examples.
+        on_skip: optional callback `(ifc_id, reason)` for each entry
+            that was excluded, so the UI can surface why the dataset
+            shrank ('no graph', 'no labels').
+    """
+    keep: set[str] | None = set(ifc_ids) if ifc_ids is not None else None
+    data_list: list[Data] = []
+
+    with DatasetReader(dataset_root) as reader:
+        candidates: list = []
+        for status in ("ok", "partial"):
+            candidates.extend(reader.list_models(kind="violated", status=status))
+            if include_baselines:
+                candidates.extend(reader.list_models(kind="baseline", status=status))
+
+        seen: set[str] = set()
+        for e in candidates:
+            if e.id in seen:
+                continue
+            seen.add(e.id)
+            if keep is not None and e.id not in keep:
+                continue
+            if not (e.graph_path and e.graph_path.exists()):
+                if on_skip:
+                    on_skip(e.id, "graph yok")
+                continue
+            labels_path = (
+                str(e.labels_path)
+                if (e.labels_path and e.labels_path.exists())
+                else None
+            )
+            if e.kind == "violated" and labels_path is None:
+                if on_skip:
+                    on_skip(e.id, "labels yok")
+                continue
+            sample = load_sample(str(e.graph_path), labels_path, ifc_id=e.id)
+            data_list.append(sample_to_data(sample))
+
+    return data_list

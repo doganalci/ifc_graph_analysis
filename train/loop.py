@@ -14,7 +14,10 @@ import torch.nn as nn
 from torch_geometric.loader import DataLoader
 
 from data import IFCViolationDataset, split_by_baseline
+from data.pyg_dataset import build_data_list
 from data.splits import SplitIndices
+from data.features import FEATURE_DIM
+from data.graph_loader import EDGE_TYPES
 from model import GATNodeClassifier, HeteroGATNodeClassifier
 
 from .config import TrainConfig
@@ -133,21 +136,44 @@ def run_training(
 
     _log(f"[train] device={device}  run_dir={run_dir}")
 
-    ds_full = IFCViolationDataset(
-        root=cfg.cache_root,
-        dataset_root=cfg.dataset_root,
-        include_baselines=cfg.include_baselines,
-    )
+    # When the caller provides an explicit IFC filter (typical when
+    # launched from the Streamlit UI) we use the cache-bypass builder
+    # which has a more permissive on-disk filter (accepts status='partial',
+    # logs skips). Otherwise we use the cached InMemoryDataset for the
+    # CLI path where the dataset rarely changes between runs.
     if filter_ifc_ids is not None:
-        allow = set(filter_ifc_ids)
-        keep = [i for i in range(len(ds_full)) if ds_full[i].ifc_id in allow]
-        if not keep:
-            raise RuntimeError("Filtre hiçbir IFC eşleştirmedi.")
-        ds = ds_full[keep]
-    else:
-        ds = ds_full
+        skipped: list[tuple[str, str]] = []
 
-    _log(f"[train] loaded {len(ds)} graphs  feature_dim={ds_full.feature_dim}")
+        def _skip(iid: str, reason: str) -> None:
+            skipped.append((iid, reason))
+            _log(f"[train] skip {iid[:8]}: {reason}")
+
+        data_list = build_data_list(
+            cfg.dataset_root,
+            ifc_ids=filter_ifc_ids,
+            include_baselines=cfg.include_baselines,
+            on_skip=_skip,
+        )
+        if not data_list:
+            raise RuntimeError(
+                "Filtreyle eşleşen ve eğitilebilir IFC yok. "
+                f"{len(filter_ifc_ids)} IFC istendi, {len(skipped)} elendi. "
+                "Sebepler için log'a bak."
+            )
+        ds = data_list
+        feature_dim_eff = FEATURE_DIM
+        num_edge_types_eff = len(EDGE_TYPES)
+    else:
+        ds_full = IFCViolationDataset(
+            root=cfg.cache_root,
+            dataset_root=cfg.dataset_root,
+            include_baselines=cfg.include_baselines,
+        )
+        ds = ds_full
+        feature_dim_eff = ds_full.feature_dim
+        num_edge_types_eff = ds_full.num_edge_types
+
+    _log(f"[train] loaded {len(ds)} graphs  feature_dim={feature_dim_eff}")
 
     baseline_ids = [ds[i].baseline_id for i in range(len(ds))]
     if custom_splits is not None:
@@ -164,11 +190,15 @@ def run_training(
         f"val={len(splits.val)} test={len(splits.test)}"
     )
 
-    train_loader = DataLoader(ds[splits.train], batch_size=4, shuffle=True)
-    val_loader = DataLoader(ds[splits.val], batch_size=4, shuffle=False) if splits.val else None
-    test_loader = DataLoader(ds[splits.test], batch_size=4, shuffle=False) if splits.test else None
+    def _subset(idxs):
+        # Works whether `ds` is a PyG Dataset or a plain list of Data.
+        return [ds[i] for i in idxs]
 
-    model = _build_model(cfg, ds_full.feature_dim, ds_full.num_edge_types).to(device)
+    train_loader = DataLoader(_subset(splits.train), batch_size=4, shuffle=True)
+    val_loader = DataLoader(_subset(splits.val), batch_size=4, shuffle=False) if splits.val else None
+    test_loader = DataLoader(_subset(splits.test), batch_size=4, shuffle=False) if splits.test else None
+
+    model = _build_model(cfg, feature_dim_eff, num_edge_types_eff).to(device)
     optim = torch.optim.Adam(model.parameters(), lr=cfg.lr, weight_decay=cfg.weight_decay)
     pw = (
         torch.tensor([cfg.pos_weight], device=device)
@@ -181,8 +211,8 @@ def run_training(
     if on_setup:
         on_setup({
             "n_total": len(ds),
-            "feature_dim": ds_full.feature_dim,
-            "num_edge_types": ds_full.num_edge_types,
+            "feature_dim": feature_dim_eff,
+            "num_edge_types": num_edge_types_eff,
             "splits": {"train": len(splits.train), "val": len(splits.val),
                        "test": len(splits.test)},
             "device": device,

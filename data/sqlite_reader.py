@@ -139,8 +139,29 @@ class DatasetReader:
         return out
 
 
-def iter_violated_with_paths(reader: DatasetReader) -> Iterable[IFCEntry]:
-    """Yield only entries whose graph + labels files actually exist on disk."""
-    for e in reader.list_violated():
-        if e.graph_path and e.graph_path.exists() and e.labels_path and e.labels_path.exists():
+def iter_violated_with_paths(reader: DatasetReader,
+                             *, require_labels: bool = True,
+                             include_partial: bool = True) -> Iterable[IFCEntry]:
+    """Yield violated entries whose artefacts are on disk.
+
+    `require_labels`: when True (training default) we also require a
+    labels.json file — otherwise an entry contributes no positive
+    supervision and would teach the model nothing. Set False for
+    inference workflows that don't need ground truth.
+
+    `include_partial`: also yield entries with status='partial' (a
+    violation run that partly succeeded but still has a valid IFC
+    and label file).
+    """
+    statuses = ("ok", "partial") if include_partial else ("ok",)
+    seen: set[str] = set()
+    for status in statuses:
+        for e in reader.list_models(kind="violated", status=status):
+            if e.id in seen:
+                continue
+            seen.add(e.id)
+            if not (e.graph_path and e.graph_path.exists()):
+                continue
+            if require_labels and not (e.labels_path and e.labels_path.exists()):
+                continue
             yield e
