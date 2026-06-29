@@ -1,0 +1,26 @@
+# Core
+numpy>=1.24
+pandas>=2.0
+scikit-learn>=1.3
+tqdm>=4.65
+matplotlib>=3.7
+
+# Graphs
+networkx>=3.0
+
+# Deep learning — install torch first with the right CUDA/CPU index, then PyG.
+# CPU example:
+#   pip install torch --index-url https://download.pytorch.org/whl/cpu
+#   pip install torch_geometric
+torch>=2.1
+torch_geometric>=2.4
+
+# Streamlit app (model viewer, path analysis, GAT inference)
+streamlit>=1.32
+plotly>=5.18
+streamlit-agraph>=0.0.45     # interactive draggable graph (vis-network)
+
+# IFC 3D rendering — needs the OpenCascade build of ifcopenshell.
+# On conda this is `conda install -c conda-forge ifcopenshell`. The pip
+# wheel is `ifcopenshell` and ships geometry on most platforms.
+ifcopenshell>=0.7
